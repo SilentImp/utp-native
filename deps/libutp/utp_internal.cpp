@@ -3386,6 +3386,15 @@ void utp_close(UTPSocket *conn)
 	case CS_SYN_RECV:
 		// fall through
 	default:
+		// The application has let go of this socket, and it says so here as it
+		// does for a connected one. CS_DESTROY is reaped only at the next
+		// timeout sweep, and a packet arriving before it re-assigns the state
+		// from close_requested — an ST_RESET answering our SYN is the common
+		// one. Without the flag it became CS_RESET, which no sweep ever reaps,
+		// and the error it reported reached an application that had already
+		// closed and would not close again: the socket, its buffers and its user
+		// data stayed for the life of the context.
+		conn->close_requested = true;
 		conn->state = CS_DESTROY;
 		break;
 	}

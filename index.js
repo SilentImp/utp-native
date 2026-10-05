@@ -1,5 +1,6 @@
 const binding = require('./lib/binding')
 const Connection = require('./lib/connection')
+const openCount = require('./lib/open-count')
 const util = require('util')
 const events = require('events')
 const lookup = require('./lib/lookup')
@@ -44,6 +45,20 @@ UTP.createServer = function (opts, onconnection) {
   return server
 }
 
+/**
+ * How many sockets and connections this module holds open right now, and how
+ * many of those connections were destroyed and have not finished closing.
+ *
+ * @returns {{ sockets: number, connections: number, closing: number }}
+ */
+UTP.openCount = function () {
+  return {
+    sockets: openCount.sockets,
+    connections: openCount.connections,
+    closing: openCount.closing
+  }
+}
+
 UTP.connect = function (port, host, opts) {
   const udp = new UTP(opts)
   return udp.connect(port, host).on('close', ononeoffclose)
@@ -51,6 +66,7 @@ UTP.connect = function (port, host, opts) {
 
 UTP.prototype._init = function () {
   this._inited = true
+  openCount.sockets++
 
   binding.utp_napi_init(this._handle, this,
     this._nextConnection,
@@ -282,6 +298,7 @@ UTP.prototype._onconnection = function (port, addr) {
 }
 
 UTP.prototype._onclose = function () {
+  openCount.sockets--
   binding.utp_napi_destroy(this._handle, this._sent.map(toHandle))
   this._handle = null
   this.emit('close')
