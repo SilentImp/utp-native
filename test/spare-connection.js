@@ -16,8 +16,7 @@ function closedPort (cb) {
   })
 }
 
-// Each marked test is expected to fail until the spare connection is freed.
-const pending = { todo: true, timeout: 20000 }
+const pending = { timeout: 20000 }
 
 tape('a closed socket that connected to nothing frees its spare connection', pending, function (t) {
   closedPort(async function (port) {

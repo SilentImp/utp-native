@@ -570,6 +570,26 @@ on_uv_close (uv_handle_t *handle) {
   // that point is better in every way than touching napi during teardown.
   if (!utp_napi_can_call_js(self)) return;
 
+  // The spare connection allocated for the next incoming one. It reaches
+  // JavaScript as a `Connection` only through `on_utp_accept`, which calls
+  // `UTP.prototype._onconnection` (index.js) and replaces it with the new spare
+  // that returns, so the one held here never received a socket and was never
+  // initialised: no references but its token, and nothing for
+  // `utp_napi_connection_destroy` to release. Without this it leaked whether
+  // or not the socket accepted. Done before `on_close` so that a token read
+  // inside the close event already reads NULL. Same order as everywhere: token
+  // to nothing, delete the reference, free.
+  utp_napi_connection_t *spare = self->next_connection;
+  self->next_connection = NULL;
+  // `socket == NULL` is a defence: no traced path leaves a spare with a socket
+  // as `next_connection` (`on_utp_accept` replaces it). If one ever did, its
+  // connection teardown owns it, which is why it is not freed here.
+  if (spare != NULL && spare->socket == NULL) {
+    utp_napi_token_write(self->env, spare->token_ref, NULL);
+    if (spare->token_ref != NULL) napi_delete_reference(self->env, spare->token_ref);
+    free(spare);
+  }
+
   // JavaScript first, while the struct is still whole: `_onclose` calls
   // `utp_napi_destroy`, which needs it.
   UTP_NAPI_CALLBACK(self->on_close, {
